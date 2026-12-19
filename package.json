@@ -1,0 +1,35 @@
+{
+  "name": "leafhop",
+  "version": "0.1.0",
+  "description": "Finds Leaflet 1.x code that breaks on Leaflet 2.0 and rewrites the mechanical parts for you.",
+  "bin": {
+    "leafhop": "bin/leafhop.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "demo": "node bin/leafhop.js examples/"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "leaflet",
+    "codemod",
+    "migration",
+    "maps",
+    "javascript",
+    "nodejs"
+  ],
+  "license": "MIT",
+  "repository": "github:MikeFTV/leafhop",
+  "bugs": {
+    "url": "https://github.com/MikeFTV/leafhop/issues"
+  },
+  "homepage": "https://github.com/MikeFTV/leafhop#readme"
+}
