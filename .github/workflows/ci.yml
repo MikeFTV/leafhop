@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [18, 20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+      - name: Run leafhop on the examples (v1 code, must exit with 1)
+        run: |
+          set +e
+          node bin/leafhop.js examples/
+          code=$?
+          echo "exit code: $code"
+          test "$code" -eq 1
