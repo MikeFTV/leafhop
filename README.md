@@ -129,6 +129,8 @@ leafhop keeps your namespace. `L.marker(...)` becomes `new L.Marker(...)`, so th
 - There is no real parser behind this. leafhop tokenizes just enough to skip comments and strings, then matches patterns. It can miss code that builds a call in an unusual way, and a method named like a Leaflet one on an unrelated object could be flagged. I tried to keep that rare: `$(el).on('mouseover')`, `L.DomEvent.on(el, 'mousedown', f)` and `map.on('click')` are left alone.
 - A file is skipped if it never mentions `leaflet` and never uses `L.something`. A helper that only receives a map as an argument and calls `map.on('mouseover', ...)` will not be seen.
 - Names are recognised through `L` or through the name you import Leaflet under, and through names you import from `'leaflet'`. A factory called through some other alias is not found.
+- Any identifier written `L.something` is assumed to be Leaflet, so an unrelated object called `L` is treated as Leaflet too.
+- `--fix` does not remove named imports that become unused, such as `Util`, `DomUtil` or `Browser`. Remove them yourself once you have read the diff.
 - Changes that give no error in 2.0 are mostly out of reach, for example the new defaults for `smoothFactor` and `detectRetina`, or CSS that targets `body.leaflet-dragging`. The migration guide marks these as silent, and leafhop does not read CSS. It also does not touch `package.json`, so removing `@types/leaflet` is yours to do.
 - `L.latLng(x)` and `L.point(x)` are rewritten only when the argument cannot be null, because `new LatLng(null)` throws where the factory returned `null`.
 - `L.extend` becomes `Object.assign`, as the guide says. The old function also copied inherited properties, so look at the diff when you extend objects with a prototype chain.

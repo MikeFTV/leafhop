@@ -69,6 +69,31 @@ function receiverOf(bare, dot) {
   return bare.slice(j, end);
 }
 const NOT_LEAFLET_RECEIVER = /\$|jQuery|DomEvent|^(?:document|window|process|socket|emitter)\b/;
+// Receivers that are clearly Leaflet objects: only these get an automatic event-name or fireEvent fix.
+const LEAFLET_RECEIVER = /(map|layer|marker|group|polyline|polygon|circle|popup|tooltip|control|this)s?$/i;
+const looksLeaflet = (recv) => LEAFLET_RECEIVER.test(recv.replace(/\(.*$/, '').split('.').pop());
+// Text of the object literal that contains index (between its braces), or '' if none.
+function objectText(bare, index) {
+  let depth = 0;
+  let start = -1;
+  for (let i = index - 1; i >= 0; i--) {
+    if (bare[i] === '}') depth++;
+    else if (bare[i] === '{') {
+      if (depth === 0) { start = i; break; }
+      depth--;
+    }
+  }
+  if (start < 0) return '';
+  depth = 0;
+  for (let i = start + 1; i < bare.length; i++) {
+    if (bare[i] === '{') depth++;
+    else if (bare[i] === '}') {
+      if (depth === 0) return bare.slice(start, i + 1);
+      depth--;
+    }
+  }
+  return '';
+}
 
 function rules(ctx) {
   const { bare, code, src } = ctx;
@@ -140,10 +165,10 @@ function rules(ctx) {
     const [p, r, o] = c.args;
     if (c.args.length <= 1 || (c.args.length === 2 && t(r).startsWith('{'))) {
       add({ id: 'factory', section: 2, start, end: nameEnd, to, fix: to });
-    } else if (c.args.length === 2) {
+    } else if (c.args.length === 2 && /^[\d.]+$/.test(t(r))) {
       const fix = `${to}(${src.slice(c.open + 1, p.end)}, {radius: ${t(r)}})`;
       add({ id: 'circle-radius', section: 9, start, end: c.close + 1, from: `${src.slice(start, r.end)})`, to: fix, fix });
-    } else if (c.args.length === 3 && t(o).startsWith('{')) {
+    } else if (c.args.length === 3 && t(o).startsWith('{') && /^[\d.]+$/.test(t(r))) {
       const rest = t(o).slice(1);
       const body = rest.trim() === '}' ? '}' : ` ${rest.replace(/^\s+/, '')}`;
       const fix = `${to}(${src.slice(c.open + 1, p.end)}, {radius: ${t(r)}${body === '}' ? '}' : ',' + body})`;
@@ -163,7 +188,9 @@ function rules(ctx) {
 
   // ---- section 4: pointer events ----
   for (const m of code.matchAll(/\.\s*(on|off|once)\s*\(\s*/g)) {
-    if (NOT_LEAFLET_RECEIVER.test(receiverOf(bare, m.index))) continue;
+    const recv = receiverOf(bare, m.index);
+    if (NOT_LEAFLET_RECEIVER.test(recv)) continue;
+    const sure = looksLeaflet(recv);
     const at = m.index + m[0].length;
     if (code[at] === '"' || code[at] === "'") {
       const q = code[at];
@@ -172,12 +199,12 @@ function rules(ctx) {
       for (const w of code.slice(at + 1, end).matchAll(/\S+/g)) {
         if (EVENTS[w[0]]) {
           const s = at + 1 + w.index;
-          add({ id: 'pointer-event', section: 4, start: s, end: s + w[0].length, to: EVENTS[w[0]], fix: EVENTS[w[0]] });
+          add({ id: 'pointer-event', section: 4, start: s, end: s + w[0].length, to: sure ? EVENTS[w[0]] : `${EVENTS[w[0]]}  (check that the receiver is Leaflet)`, fix: sure ? EVENTS[w[0]] : undefined });
         }
       }
     } else if (code[at] === '{') {
       objectKeys(at, (key, s, e) => {
-        if (EVENTS[key]) add({ id: 'pointer-event', section: 4, start: s, end: e, to: EVENTS[key], fix: EVENTS[key] });
+        if (EVENTS[key]) add({ id: 'pointer-event', section: 4, start: s, end: e, to: sure ? EVENTS[key] : `${EVENTS[key]}  (check that the receiver is Leaflet)`, fix: sure ? EVENTS[key] : undefined });
       });
     }
   }
@@ -228,7 +255,7 @@ function rules(ctx) {
   }
 
   // ---- section 6: prototype.options ----
-  const protoRe = new RegExp(`(?<![\\w$.])(?:(${ns})\\.)?([A-Z][\\w$]*)\\.prototype\\.options(?:\\.([\\w$]+)\\s*=\\s*([^;\\n]+);)?`, 'g');
+  const protoRe = new RegExp(`(?<![\\w$.])(?:(${ns})\\.)?([A-Z][\\w$]*)\\.prototype\\.options(?:\\.([\\w$]+)\\s*=(?!=)\\s*([^;\\n]+);)?`, 'g');
   for (const m of bare.matchAll(protoRe)) {
     if (!m[1] && !has(m[2])) continue;
     const head = m[0].slice(0, m[0].indexOf('.options') + 8);
@@ -244,7 +271,7 @@ function rules(ctx) {
   }
   for (const m of bare.matchAll(/(?<![\w$])preferCanvas\s*:\s*(\w+)/g)) {
     const canvas = ctx.namespaces.length && !has('Canvas') ? `new ${first}.Canvas()` : has('Canvas') ? 'new Canvas()' : null;
-    const fixable = m[1] === 'true' && canvas;
+    const fixable = m[1] === 'true' && canvas && !/(?<![\w$])renderer\s*:/.test(objectText(bare, m.index));
     add({ id: 'prefer-canvas', section: 9, start: m.index, end: m.index + m[0].length, to: fixable ? `renderer: ${canvas}` : 'renderer: new Canvas()', fix: fixable ? `renderer: ${canvas}` : undefined });
   }
 
@@ -351,12 +378,15 @@ function rules(ctx) {
     const s = m.index + m[0].length - m[1].length;
     const e = s + m[1].length;
     if (/^(document|window|el|elem|element|canvas|container|div|node|target|btn|button)$/i.test(last) || NOT_LEAFLET_RECEIVER.test(recv)) continue;
-    if (evRename[m[1]]) add({ id: 'event-method', section: 8, start: s, end: e, to: evRename[m[1]], fix: evRename[m[1]] });
+    if (evRename[m[1]]) {
+      const sure = looksLeaflet(recv);
+      add({ id: 'event-method', section: 8, start: s, end: e, to: sure ? evRename[m[1]] : `${evRename[m[1]]}  (check that the receiver is Leaflet)`, fix: sure ? evRename[m[1]] : undefined });
+    }
     else if (/(map|layer|marker|group|polyline|polygon|circle|popup|tooltip|control)s?$/i.test(last)) {
       add({ id: 'event-method', section: 8, start: s, end: e, to: m[1] === 'invoke' ? 'eachLayer(l => l.method(arg))' : m[1] === 'addEventListener' ? 'on' : 'off' });
     }
   }
-  const browser = new RegExp(`${qual('Browser')}\\.([A-Za-z0-9_]+)`, 'g');
+  const browser = new RegExp(`${qual('Browser')}\\.([A-Za-z0-9_]+)(?!\\s*=[^=])`, 'g');
   const BROWSER = { mobile: "matchMedia('(pointer: coarse)').matches", retina: '(devicePixelRatio > 1)', touch: 'true', pointer: 'true' };
   for (const m of bare.matchAll(browser)) {
     const to = BROWSER[m[1]];

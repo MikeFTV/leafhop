@@ -108,8 +108,8 @@ test('flat names: bare names are only reported when they come from a leaflet imp
 });
 
 test('pointer events: names in .on, .off and .once are renamed', () => {
-  assert.equal(fix(`${L}m.on('mousedown', f);\nm.off('mouseup', f);\nm.once('mousemove', f);\nm.on("mouseover", f);\nm.on('mouseout', f);\nm.on('keypress', f);\n`),
-    `${L}m.on('pointerdown', f);\nm.off('pointerup', f);\nm.once('pointermove', f);\nm.on("pointerover", f);\nm.on('pointerout', f);\nm.on('keydown', f);\n`);
+  assert.equal(fix(`${L}map.on('mousedown', f);\nmap.off('mouseup', f);\nmap.once('mousemove', f);\nmap.on("mouseover", f);\nmap.on('mouseout', f);\nmap.on('keypress', f);\n`),
+    `${L}map.on('pointerdown', f);\nmap.off('pointerup', f);\nmap.once('pointermove', f);\nmap.on("pointerover", f);\nmap.on('pointerout', f);\nmap.on('keydown', f);\n`);
 });
 
 test('pointer events: several names in one string and object form', () => {
@@ -234,4 +234,41 @@ test('line and column are 1-based and point at the pattern', () => {
 test('every finding carries a MIGRATION.md link and a section', () => {
   const f = find(`${L}L.marker([1, 2]);\nL.Control.extend({});\n`);
   for (const x of f) assert.match(x.url, /^https:\/\/github\.com\/Leaflet\/Leaflet\/blob\/main\/MIGRATION\.md#\d+-/);
+});
+
+test('circle: a radius that is not a number literal is reported without a fix', () => {
+  assert.deepEqual(find(`${L}L.circle(c, r);\n`).map((f) => [f.rule, f.fixable]), [['circle-radius', false]]);
+  assert.deepEqual(find(`${L}L.circle(c, r, { color: 'red' });\n`).map((f) => [f.rule, f.fixable]), [['circle-radius', false]]);
+  assert.equal(fix(`${L}L.circle(c, r);\n`), `${L}L.circle(c, r);\n`);
+  assert.equal(fix(`${L}L.circle(c, 2.5);\n`), `${L}new L.Circle(c, {radius: 2.5});\n`);
+});
+
+test('pointer events: a receiver that does not look like Leaflet is reported without a fix', () => {
+  const src = `${L}input.on('keypress', f);\nrl.on('keypress', f);\nstream.once('mouseup', f);\n`;
+  assert.deepEqual(find(src).map((f) => f.fixable), [false, false, false]);
+  assert.equal(fix(src), src);
+  assert.equal(fix(`${L}this.map.on('mouseup', f);\n`), `${L}this.map.on('pointerup', f);\n`);
+  assert.equal(fix(`${L}L.marker([1, 2]).on('mouseover', f);\n`), `${L}new L.Marker([1, 2]).on('pointerover', f);\n`);
+});
+
+test('fireEvent: a receiver that does not look like Leaflet is reported without a fix', () => {
+  assert.deepEqual(find(`${L}thing.fireEvent('load');\n`).map((f) => [f.rule, f.fixable]), [['event-method', false]]);
+  assert.equal(fix(`${L}thing.fireEvent('load');\n`), `${L}thing.fireEvent('load');\n`);
+  assert.equal(fix(`${L}map.fireEvent('load');\n`), `${L}map.fire('load');\n`);
+});
+
+test('Browser: an assignment to a Browser flag is not rewritten', () => {
+  const src = `${L}L.Browser.touch = false;\n`;
+  assert.equal(fix(src), src);
+  assert.equal(fix(`${L}if (L.Browser.touch == false) {}\n`), `${L}if (true == false) {}\n`);
+});
+
+test('defaults: preferCanvas is not fixed when the same options already set a renderer', () => {
+  assert.deepEqual(find(`${L}L.map('m', { preferCanvas: true, renderer: r });\n`).filter((f) => f.rule === 'prefer-canvas').map((f) => f.fixable), [false]);
+  assert.equal(fix(`${L}L.map('m', { preferCanvas: true, renderer: r });\n`), `${L}new L.Map('m', { preferCanvas: true, renderer: r });\n`);
+});
+
+test('prototype.options: a comparison with == is not read as an assignment', () => {
+  assert.deepEqual(find(`${L}L.Map.prototype.options.foo == 1;\n`).map((f) => f.fixable), [false]);
+  assert.equal(fix(`${L}L.Map.prototype.options.foo == 1;\n`), `${L}L.Map.prototype.options.foo == 1;\n`);
 });
