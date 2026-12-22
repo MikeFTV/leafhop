@@ -61,7 +61,7 @@ test('script blocks that are not JavaScript are ignored and never rewritten', ()
 });
 
 test('script blocks with no type, an empty type or a JavaScript type are analysed', () => {
-  for (const attr of ['', ' type=""', ' type="module"', ' type="text/javascript"', " type='Application/JavaScript' "]) {
+  for (const attr of ['', ' type=""', ' type="module"', ' type="text/javascript"', " type='Application/JavaScript' ", ' type="text/babel"']) {
     assert.ok(rules(`<script${attr}>L.marker([9])</script>`, 'a.html').length > 0, attr);
   }
 });

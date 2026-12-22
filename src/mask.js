@@ -115,7 +115,8 @@ const JS_TYPES = new Set([
   'application/ecmascript', 'application/x-ecmascript', 'text/ecmascript', 'text/x-ecmascript',
   'text/jscript', 'text/livescript', 'text/javascript1.0', 'text/javascript1.1', 'text/javascript1.2',
   'text/javascript1.3', 'text/javascript1.4', 'text/javascript1.5', 'text/jscript1.0',
-  'text/x-javascript',
+  'text/x-javascript', 'text/babel', 'text/jsx', 'text/x-jsx', 'application/jsx',
+  'text/typescript', 'text/tsx',
 ]);
 
 // True when the script attributes describe executed JavaScript: no type, an empty type, or a JS type.
