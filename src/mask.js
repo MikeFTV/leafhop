@@ -110,6 +110,22 @@ function mask(js) {
   return { code: code.join(''), bare: bare.join('') };
 }
 
+const JS_TYPES = new Set([
+  'module', 'text/javascript', 'application/javascript', 'application/x-javascript',
+  'application/ecmascript', 'application/x-ecmascript', 'text/ecmascript', 'text/x-ecmascript',
+  'text/jscript', 'text/livescript', 'text/javascript1.0', 'text/javascript1.1', 'text/javascript1.2',
+  'text/javascript1.3', 'text/javascript1.4', 'text/javascript1.5', 'text/jscript1.0',
+  'text/x-javascript',
+]);
+
+// True when the script attributes describe executed JavaScript: no type, an empty type, or a JS type.
+function isJsScript(attrs) {
+  const m = /(?:^|[\s"'\/])type\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(attrs);
+  if (!m) return true;
+  const t = (m[1] ?? m[2] ?? m[3] ?? '').trim().toLowerCase();
+  return t === '' || JS_TYPES.has(t);
+}
+
 // Keeps only the <script> bodies of an HTML-like file, everything else becomes spaces.
 function scriptBodies(src) {
   const out = src.split('');
@@ -117,7 +133,7 @@ function scriptBodies(src) {
   const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
   let m;
   while ((m = re.exec(src))) {
-    if (/type\s*=\s*["']?(importmap|application\/(ld\+)?json|speculationrules)/i.test(m[1])) continue;
+    if (!isJsScript(m[1])) continue;
     const start = m.index + m[0].indexOf('>') + 1;
     for (let k = start; k < start + m[2].length; k++) keep[k] = true;
   }

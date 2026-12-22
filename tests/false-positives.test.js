@@ -51,3 +51,17 @@ Object.assign(a, b);
 test('HTML outside script blocks is not analysed', () => {
   assert.deepEqual(rules('<p>L.marker(x) and map.on(\'mouseover\')</p><script type="importmap">{"imports":{"leaflet":"x"}}</script>', 'a.html'), []);
 });
+
+test('script blocks that are not JavaScript are ignored and never rewritten', () => {
+  for (const type of ['text/template', 'text/x-handlebars-template', ' TEXT/Template ']) {
+    const src = `<script type="${type}">L.marker([9])</script>`;
+    assert.deepEqual(rules(src, 'a.html'), [], type);
+    assert.equal(fix(src, 'a.html'), src, type);
+  }
+});
+
+test('script blocks with no type, an empty type or a JavaScript type are analysed', () => {
+  for (const attr of ['', ' type=""', ' type="module"', ' type="text/javascript"', " type='Application/JavaScript' "]) {
+    assert.ok(rules(`<script${attr}>L.marker([9])</script>`, 'a.html').length > 0, attr);
+  }
+});

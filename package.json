@@ -1,6 +1,6 @@
 {
   "name": "leafhop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Finds Leaflet 1.x code that breaks on Leaflet 2.0 and rewrites the mechanical parts for you.",
   "bin": {
     "leafhop": "bin/leafhop.js"
